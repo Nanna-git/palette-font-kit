@@ -483,6 +483,55 @@ kbd { background: var(--ui-bg); border: 1px solid var(--ui-border); border-radiu
     Dreamy: profile([262,305,218], [32,60], [60,80,74,96,22], ['Analogous','Split-complementary'], ['Sacramento', 'Cormorant Garamond', 'Fraunces', 'Parisienne', 'Cormorant Upright'], ['DM Sans', 'Raleway', 'Source Sans 3', 'Lato'], ['Lunar','Lavender','Opal','Misty'], ['Reverie','Whisper','Twilight','Veil']),
     Cyberpunk: profile([285,181,326], [70,98], [58,39,63,8,94], ['Triadic','Complementary'], ['Space Mono', 'Unbounded', 'Space Grotesk', 'Orbitron', 'Chakra Petch'], ['IBM Plex Sans', 'Inter', 'IBM Plex Mono', 'Fira Mono'], ['Neon','Ultraviolet','Laser','Static'], ['Circuit','Afterglow','Grid','Pulse'])
   };
+  // Additional Google Fonts and their available weights
+  register('Serif', [100, 200, 300, 400, 500, 600, 700, 800, 900], ['Bitter']);
+  register('Serif', [400, 500, 600, 700, 800, 900], ['Bodoni Moda']);
+  register('Serif', [300, 400, 500, 600, 700], ['Cormorant Upright']);
+  register('Serif', [400], ['IM Fell English', 'Bree Serif', 'Marcellus', 'Young Serif', 'DM Serif Text']);
+  register('Serif', [200, 300, 400, 500, 600, 700, 800], ['Spectral', 'Newsreader']);
+  register('Serif', [400, 600, 700], ['Crimson Text']);
+
+  register('Sans-serif', [100, 200, 300, 400, 500, 600, 700, 800, 900], ['Hanken Grotesk', 'Public Sans', 'Barlow', 'Exo 2', 'Fira Sans', 'Libre Franklin']);
+  register('Sans-serif', [300, 400, 500, 600, 700], ['Chakra Petch']);
+  register('Sans-serif', [200, 300, 400, 500, 600, 700, 800], ['Karla', 'Bricolage Grotesque', 'Assistant']);
+  register('Sans-serif', [400], ['Tenor Sans', 'Italiana']);
+  register('Sans-serif', [200, 300, 400, 500, 600, 700, 800, 900, 1000], ['Nunito Sans', 'Mulish', 'Nunito']);
+  register('Sans-serif', [100, 300, 400, 700, 900], ['Lato']);
+  register('Sans-serif', [400, 500, 600, 700, 800, 900], ['Orbitron']);
+
+  register('Display', [400], ['Lilita One', 'Limelight']);
+  register('Display', [300, 400, 500, 600, 700], ['Comfortaa']);
+  register('Display', [200, 300, 400, 500, 600, 700, 800], ['Oxanium']);
+  register('Display', [400, 500, 600, 700, 800], ['Baloo 2']);
+  register('Handwriting', [400], ['Parisienne']);
+  register('Handwriting', [200, 300, 400, 500, 600, 700], ['Mali']);
+  register('Monospace', [400, 500, 700], ['Fira Mono']);
+
+  // Each category gets two new heading fonts and one new body font.
+  const extraFonts = {
+    'Minimalist':      ['Hanken Grotesk', 'Tenor Sans', 'Public Sans'],
+    'Pastel':          ['Comfortaa', 'Mali', 'Nunito Sans'],
+    'Dark Academia':   ['Spectral', 'IM Fell English', 'Crimson Text'],
+    'Nature Inspired': ['Bree Serif', 'Marcellus', 'Karla'],
+    'Retro':           ['Lilita One', 'Limelight', 'Barlow'],
+    'Futuristic':      ['Oxanium', 'Exo 2', 'Fira Sans'],
+    'Luxury':          ['Bodoni Moda', 'Italiana', 'Mulish'],
+    'Playful':         ['Bricolage Grotesque', 'Baloo 2', 'Nunito'],
+    'Earthy':          ['Young Serif', 'Bitter', 'Assistant'],
+    'Editorial':       ['Newsreader', 'DM Serif Text', 'Libre Franklin'],
+    'Dreamy':          ['Parisienne', 'Cormorant Upright', 'Lato'],
+    'Cyberpunk':       ['Orbitron', 'Chakra Petch', 'Fira Mono'],
+  };
+
+  for (const [category, [first, second, body]] of Object.entries(extraFonts)) {
+    const group = categories[category];
+
+    for (const heading of [first, second]) {
+      if (!group.headings.includes(heading)) group.headings.push(heading);
+    }
+
+    if (!group.bodies.includes(body)) group.bodies.push(body);
+  }
   const pairKey = pair => pair.join('|');
   const uniquePairs = new Map();
   for (const group of Object.values(categories)) {
