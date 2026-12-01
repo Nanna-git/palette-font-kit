@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Create harmonious five-color palettes and font pairings, try them on a live design, and export your favorites.">
+  <meta name="description" content="Create harmonious palettes of four to six colors and matching font pairings, try them on a live design, and export your favorites.">
   <title>Aesthetic Studio</title>
   <link id="studio-icon" rel="icon" type="image/png" sizes="64x64" href="aesthetic-studio-icon.png">
   <link rel="icon" type="image/png" href="favicon-32.png">
@@ -290,7 +290,7 @@ kbd { background: var(--ui-bg); border: 1px solid var(--ui-border); border-radiu
       </pattern>
       <symbol id="landscape" viewBox="0 0 320 310">
         <rect width="320" height="310" fill="var(--aesthetic-secondary)"/>
-        <circle cx="225" cy="82" r="43" fill="var(--aesthetic-accent)"/>
+        <circle cx="225" cy="82" r="43" fill="var(--aesthetic-highlight)"/>
         <path d="M0 203Q69 180 126 110T231 76Q270 85 320 47V310H0Z" fill="var(--aesthetic-background)" opacity=".63"/>
         <path d="M0 122Q58 125 121 174T255 164Q294 149 320 150V310H0Z" fill="var(--aesthetic-primary)"/>
         <path d="M0 183Q45 149 99 182T211 186T320 128V310H0Z" fill="var(--aesthetic-text)"/>
@@ -401,6 +401,12 @@ kbd { background: var(--ui-bg); border: 1px solid var(--ui-border); border-radiu
       <section class="card palette-card"><div class="card-head"><h2><i data-icon="palette"></i>Color palette</h2><div class="actions"><button id="copy-palette" class="icon-btn" aria-label="Copy entire palette" title="Copy entire palette"><i data-icon="copy"></i></button><button id="new-palette" class="icon-btn" aria-label="Regenerate palette" title="Regenerate palette"><i data-icon="refresh"></i></button></div></div>
         <div id="palette-strip" class="palette-strip" aria-hidden="true"></div>
         <div id="colors" class="swatches"></div>
+        <div class="harmony"><label for="swatch-count">Swatch count</label>
+          <select id="swatch-count">
+            <option value="4">4 swatches</option><option value="5" selected>5 swatches</option>
+            <option value="6">6 swatches</option><option value="random">Random (4–6)</option>
+          </select>
+        </div>
         <div class="harmony"><label for="harmony"><i data-icon="sliders"></i>Color harmony</label><select id="harmony"></select></div>
       </section>
 
@@ -420,7 +426,42 @@ kbd { background: var(--ui-bg); border: 1px solid var(--ui-border); border-radiu
   'use strict';
 
   // Design catalogue. Each listed heading is curated for every body in its row.
-  const roles = ['Primary', 'Secondary', 'Accent', 'Background', 'Text'];
+  const rolesByCount = {
+    4: ['Primary', 'Secondary', 'Background', 'Text'],
+    5: ['Primary', 'Secondary', 'Accent', 'Background', 'Text'],
+    6: ['Primary', 'Secondary', 'Accent', 'Background', 'Text', 'Highlight']
+  };
+  const activeRoles = a => rolesByCount[a.colors.length];
+  const countSetting = a => a.swatchMode ?? String(a.colors.length);
+  function removableLocks(a, size) {
+    return activeRoles(a).filter((role,i) => a.colorLocks[i] && !rolesByCount[size].includes(role));
+  }
+  function chooseSize(a, mode) {
+    if (mode !== 'random') return Number(mode);
+    return pick([4,5,6].filter(n => !removableLocks(a,n).length));
+  }
+  function resizePalette(a, size) {
+    if (size === a.colors.length) return;
+    const oldRoles = activeRoles(a), newRoles = rolesByCount[size];
+    const colors = newRoles.map(role => a.colors[oldRoles.indexOf(role)] ?? '#808080');
+    const locks = newRoles.map(role => a.colorLocks[oldRoles.indexOf(role)] ?? false);
+    // When expanding, generate only the new roles using the existing palette as an anchor.
+    const draft = {...a, colors, colorLocks:newRoles.map(role => oldRoles.includes(role))};
+    if (size > oldRoles.length) generatePalette(draft, a.harmony);
+    a.colors = draft.colors;
+    a.colorLocks = locks;
+  }
+  function setSwatchCount(mode) {
+    const a = state.current, size = chooseSize(a, mode);
+    const blocked = removableLocks(a, size);
+    if (blocked.length) {
+      renderControls();
+      toast('Unlock ' + blocked.join(' and ') + ' to use ' + size + ' swatches.');
+      return;
+    }
+    change(next => { resizePalette(next,size); next.swatchMode = mode; });
+    toast(size + ' swatches' + (mode === 'random' ? ' · Random count' : ''));
+  }
   const slots = ['heading', 'body'];
   const schemes = {
     Monochromatic: [0, 0, 0], Analogous: [0, -26, 26],
@@ -663,24 +704,29 @@ kbd { background: var(--ui-bg); border: 1px solid var(--ui-border); border-radiu
     return (Math.max(x,y) + .05) / (Math.min(x,y) + .05);
   }
   const inkOn = color => ratio(color,'#000000') >= ratio(color,'#FFFFFF') ? '#000000' : '#FFFFFF';
-  function generatePalette(a) {
+  function generatePalette(a, harmony) {
     const group = categories[a.category];
-    a.harmony = a.harmonyFilter === auto ? pick(group.harmonies) : a.harmonyFilter;
+    a.harmony = harmony ?? (a.harmonyFilter === auto ? pick(group.harmonies) : a.harmonyFilter);
     const offsets = schemes[a.harmony];
-    const anchor = a.colorLocks.findIndex((locked,i) => locked && i < 3 && hueOf(a.colors[i]) !== null);
+    const roles = activeRoles(a);
+    const bg = roles.indexOf('Background'), textIndex = roles.indexOf('Text');
+    const anchor = a.colorLocks.findIndex((locked,i) =>
+      locked && ['Primary','Secondary','Accent'].includes(roles[i]) && hueOf(a.colors[i]) !== null);
     const hue = anchor < 0 ? pick(group.hues) + between(-12,12) : hueOf(a.colors[anchor]) - offsets[anchor];
     const saturation = between(...group.saturation);
     a.colors = a.colors.map((old,i) => {
       if (a.colorLocks[i]) return old;
-      const sat = saturation * [1,.8,1.12,.42,.66][i];
-      const light = group.lights[i] + between(-3.5,3.5);
-      const offset = offsets[i] || 0;
+      const slot = rolesByCount[6].indexOf(roles[i]);
+      const sat = saturation * [1,.8,1.12,.42,.66,.72][slot];
+      const baseLight = slot === 5 ? (group.lights[2]+group.lights[3])/2 : group.lights[slot];
+      const light = baseLight + between(-3.5,3.5);
+      const offset = slot === 5 ? offsets[2] : offsets[slot] || 0;
       return hsl(hue+offset,clamp(sat,0,100),clamp(light,3,98));
     });
     // When one side is pinned, adjust only the generated side towards a high-contrast endpoint.
-    if (ratio(a.colors[3],a.colors[4]) < 4.5 && !(a.colorLocks[3] && a.colorLocks[4])) {
-      const index = a.colorLocks[4] ? 3 : 4;
-      const fixed = a.colors[index === 3 ? 4 : 3];
+    if (ratio(a.colors[bg],a.colors[textIndex]) < 4.5 && !(a.colorLocks[bg] && a.colorLocks[textIndex])) {
+      const index = a.colorLocks[textIndex] ? bg : textIndex;
+      const fixed = a.colors[index === bg ? textIndex : bg];
       const start = channels(a.colors[index]), end = channels(inkOn(fixed));
       for (let step = 1; step <= 20; step++) {
         a.colors[index] = hexOf(start.map((n,i) => n + (end[i]-n)*step/20));
@@ -724,7 +770,8 @@ kbd { background: var(--ui-bg); border: 1px solid var(--ui-border); border-radiu
     const a = state.current;
     const palette = part === 'all' || part === 'palette';
     const fontIndices = part === 'heading' ? [0] : part === 'body' ? [1] : [0,1];
-    const colorChange = palette && a.colorLocks.some(v => !v);
+    const size = palette ? chooseSize(a,countSetting(a)) : a.colors.length;
+    const colorChange = palette && (size !== a.colors.length || a.colorLocks.some(v => !v));
     const fontChange = part !== 'palette' && fontIndices.some(i => !a.fontLocks[i]);
     if (!colorChange && !fontChange) {
       toast('Unlock an element to regenerate it.');
@@ -736,6 +783,7 @@ kbd { background: var(--ui-bg); border: 1px solid var(--ui-border); border-radiu
       next.harmonyFilter = harmony;
       if (part === 'all') next.category = filter === surprise ? pick(Object.keys(categories)) : filter;
       if (colorChange) {
+        resizePalette(next,size);
         const previous = next.colors.join();
         for (let attempt = 0; attempt < 8; attempt++) {
           generatePalette(next);
@@ -774,7 +822,10 @@ kbd { background: var(--ui-bg); border: 1px solid var(--ui-border); border-radiu
     return '"' + name + '", ' + fallbacks[fontBook[name].classification];
   }
   function themePreview(node,a) {
-    roles.forEach((role,i) => node.style.setProperty('--aesthetic-' + role.toLowerCase(),a.colors[i]));
+    // Set fallbacks first to clear stale values when switching from a larger palette.
+    node.style.setProperty('--aesthetic-accent',a.colors[1]);
+    node.style.setProperty('--aesthetic-highlight','var(--aesthetic-accent)');
+    activeRoles(a).forEach((role,i) => node.style.setProperty('--aesthetic-' + role.toLowerCase(),a.colors[i]));
     slots.forEach((slot,i) => {
       node.style.setProperty('--aesthetic-' + slot + '-font',fontStack(a.fonts[i]));
       node.style.setProperty('--aesthetic-' + slot + '-weight',a.weights[i]);
@@ -824,10 +875,12 @@ kbd { background: var(--ui-bg); border: 1px solid var(--ui-border); border-radiu
     return a && shortText(a.name,80) && a.name.trim() &&
       Object.hasOwn(categories,a.category) && (a.filter === surprise || a.filter === a.category) &&
       Object.hasOwn(schemes,a.harmony) && (a.harmonyFilter === auto || Object.hasOwn(schemes,a.harmonyFilter)) &&
-      listOf(a.colors,5,v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)) &&
+      Array.isArray(a.colors) && [4,5,6].includes(a.colors.length) &&
+      (countSetting(a) === String(a.colors.length) || countSetting(a) === 'random') &&
+      listOf(a.colors,a.colors.length,v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)) &&
       listOf(a.fonts,2,v => Object.hasOwn(fontBook,v)) && (uniquePairs.has(pairKey(a.fonts)) || compatibleBridge(...a.fonts)) &&
       listOf(a.weights,2,(v,i) => fontBook[a.fonts[i]].weights.includes(v)) &&
-      listOf(a.colorLocks,5,v => typeof v === 'boolean') && listOf(a.fontLocks,2,v => typeof v === 'boolean') &&
+      listOf(a.colorLocks,a.colors.length,v => typeof v === 'boolean') && listOf(a.fontLocks,2,v => typeof v === 'boolean') &&
       shortText(a.title,100) && shortText(a.body,300) && listOf(a.samples,2,v => shortText(v,140));
   }
   function readFavorites() {
@@ -836,13 +889,16 @@ kbd { background: var(--ui-bg); border: 1px solid var(--ui-border); border-radiu
       validDesign(f.design) && typeof f.savedAt === 'string' && Number.isFinite(Date.parse(f.savedAt))) : [];
   }
   function fingerprint(a) {
-    return JSON.stringify([a.category,a.harmony,a.colors,a.fonts,a.weights,a.title,a.body,a.samples]);
+    return JSON.stringify([a.category,a.harmony,countSetting(a),a.colors,a.fonts,a.weights,a.title,a.body,a.samples]);
   }
 
   // Rendering. Controls are built once so updating a swatch or weight preserves focus.
   const colorViews = [], fontViews = [];
-  function buildColors() {
-    roles.forEach((role,i) => {
+  function buildColors(a) {
+    colorViews.length = 0;
+    $('colors').replaceChildren();
+    $('palette-strip').replaceChildren();
+    activeRoles(a).forEach((role,i) => {
       const row = el('div','swatch-row'), patch = el('label','color-edit');
       const picker = el('input'); picker.type = 'color';
       picker.setAttribute('aria-label','Edit ' + role.toLowerCase() + ' color (pins this color)');
@@ -892,6 +948,8 @@ kbd { background: var(--ui-bg); border: 1px solid var(--ui-border); border-radiu
     });
   }
   function renderColors(a) {
+    const roles = activeRoles(a);
+    if (roles.length !== colorViews.length) buildColors(a);
     colorViews.forEach(({patch,picker,name,hex,lock,strip},i) => {
       const color = a.colors[i];
       strip.style.background = patch.style.background = color;
@@ -917,10 +975,13 @@ kbd { background: var(--ui-bg); border: 1px solid var(--ui-border); border-radiu
     });
   }
   function checks(a) {
+    const colors = Object.fromEntries(activeRoles(a).map((role,i) => [role,a.colors[i]]));
     return [
-      ['Text on background',a.colors[4],a.colors[3]], ['Text on primary',a.colors[4],a.colors[0]],
-      ['Text on secondary',a.colors[4],a.colors[1]], ['Text on accent',a.colors[4],a.colors[2]],
-      ['Primary button label',inkOn(a.colors[0]),a.colors[0]], ['Secondary button label',a.colors[4],a.colors[3]]
+      ['Text on background',colors.Text,colors.Background],
+      ...activeRoles(a).filter(role => role !== 'Text' && role !== 'Background')
+        .map(role => ['Text on ' + role.toLowerCase(),colors.Text,colors[role]]),
+      ['Primary button label',inkOn(colors.Primary),colors.Primary],
+      ['Secondary button label',colors.Text,colors.Background]
     ].map(([label,fg,bg]) => ({label,fg,bg,value:ratio(fg,bg)}));
   }
   function badge(pass,text) { return el('span','status ' + (pass ? 'pass' : 'fail'),text); }
@@ -928,7 +989,8 @@ kbd { background: var(--ui-bg); border: 1px solid var(--ui-border); border-radiu
     const rows = checks(a);
     const summary = $('contrast-summary');
     summary.replaceChildren();
-    for (const r of [rows[0],rows[4],rows[3]]) {
+    const feature = rows.find(r => r.label === 'Text on accent') ?? rows[2];
+    for (const r of [rows[0],rows.at(-2),feature]) {
       const row = el('div','result-row'), label = el('span'), chip = el('span','sample-chip','Aa');
       Object.assign(chip.style,{color:r.fg,background:r.bg});
       label.append(chip,r.label);
@@ -937,7 +999,7 @@ kbd { background: var(--ui-bg); border: 1px solid var(--ui-border); border-radiu
       row.append(label,values); summary.append(row);
     }
     const fails = rows.filter(r => r.value < 4.5).length;
-    summary.append(el('p','access-note',fails ? fails + ' of 6 combinations need more contrast for normal text. See the full report for suggested colors.' : 'All 6 combinations pass AA for normal text.'));
+    summary.append(el('p','access-note',fails ? fails + ' of ' + rows.length + ' combinations need more contrast for normal text. See the full report for suggested colors.' : 'All ' + rows.length + ' combinations pass AA for normal text.'));
   }
   function showReport() {
     const body = openPanel('Contrast report');
@@ -966,6 +1028,7 @@ kbd { background: var(--ui-bg); border: 1px solid var(--ui-border); border-radiu
     [...$('categories').children].forEach(p => p.setAttribute('aria-pressed',p.dataset.category === a.filter));
     $('harmony').options[0].textContent = 'Auto · ' + a.harmony;
     $('harmony').value = a.harmonyFilter;
+    $('swatch-count').value = countSetting(a);
     $('current-name').textContent = a.name;
     $('current-category').textContent = a.category;
     $('current-name').title = a.category + ' · ' + a.harmony;
@@ -1055,7 +1118,7 @@ kbd { background: var(--ui-bg); border: 1px solid var(--ui-border); border-radiu
     const body = openPanel(titles[id]), gallery = el('div','gallery');
     themePreview(gallery,state.current);
     if (id === 'notes') {
-      gallery.append(el('h3','','Fieldwork'),el('p','','These studies turn simple shapes into landscapes. The sun, hills and linework are printed in the five colors of your current aesthetic.'));
+      gallery.append(el('h3','','Fieldwork'),el('p','','These studies turn simple shapes into landscapes. The sun, hills and linework are printed in the colors of your current aesthetic.'));
     } else {
       const prints = id === 'collection' ? [['landscape','Field studies'],['orbit','Orbital forms'],['folds','Rhythm studies']] : [[id,titles[id]]];
       for (const [key,label] of prints) {
@@ -1164,7 +1227,7 @@ kbd { background: var(--ui-bg); border: 1px solid var(--ui-border); border-radiu
   // Portable text exports, including the exact selected font weights.
   const fontImport = a => '@import url("' + fontURL(a.fonts,a.weights) + '");';
   function exportCSS(a) {
-    const lines = roles.map((role,i) => '  --color-' + role.toLowerCase() + ': ' + a.colors[i] + ';');
+    const lines = activeRoles(a).map((role,i) => '  --color-' + role.toLowerCase() + ': ' + a.colors[i] + ';');
     slots.forEach((slot,i) => {
       lines.push('  --font-' + slot + ': ' + fontStack(a.fonts[i]) + ';',
         '  --font-' + slot + '-weight: ' + a.weights[i] + ';');
@@ -1172,13 +1235,14 @@ kbd { background: var(--ui-bg); border: 1px solid var(--ui-border); border-radiu
     return fontImport(a) + '\n\n:root {\n' + lines.join('\n') + '\n}\n';
   }
   function exportJSON(a) {
-    const colors = Object.fromEntries(roles.map((role,i) =>
+    const colors = Object.fromEntries(activeRoles(a).map((role,i) =>
       [role.toLowerCase(),{hex:a.colors[i],name:colorName(a.colors[i]),locked:a.colorLocks[i]}]));
     const fonts = Object.fromEntries(slots.map((slot,i) => [slot,{
       family:a.fonts[i],classification:fontBook[a.fonts[i]].classification,weight:a.weights[i],
       locked:a.fontLocks[i],specimen:a.samples[i]
     }]));
     return JSON.stringify({version:1,name:a.name,category:a.category,selectedCategory:a.filter,
+      swatchCount:a.colors.length,swatchMode:countSetting(a),
       harmony:a.harmony,selectedHarmony:a.harmonyFilter,colors,fonts,preview:{heading:a.title,body:a.body}},null,2) + '\n';
   }
   async function copyText(value,success) {
@@ -1250,7 +1314,8 @@ kbd { background: var(--ui-bg); border: 1px solid var(--ui-border); border-radiu
     window.addEventListener('resize',refreshArrow);
     document.fonts?.ready.then(refreshArrow);
     options($('harmony'),[auto,...Object.keys(schemes)],state.current.harmonyFilter);
-    buildColors(); buildFonts();
+    buildFonts();
+    $('swatch-count').onchange = event => setSwatchCount(event.target.value);
     $('generate').onclick = () => generate('all');
     $('new-palette').onclick = () => generate('palette');
     $('new-pair').onclick = () => generate('pair');
@@ -1300,4 +1365,3 @@ kbd { background: var(--ui-bg); border: 1px solid var(--ui-border); border-radiu
   </script>
 </body>
 </html>
-```
